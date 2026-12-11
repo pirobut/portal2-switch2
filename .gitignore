@@ -1,0 +1,9 @@
+build/
+*.o
+__pycache__/
+config/local.json
+deps/
+
+# Switch 2 port: Valve files and macOS metadata never go in the repository
+game_files/
+.DS_Store

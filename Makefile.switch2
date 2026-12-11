@@ -1,0 +1,191 @@
+# Nintendo Switch 2 (kaiHEN) build, devkitA64 GCC + libounce + OunceVK + SDL2.
+# Any OS: python3 switch2/build.py --game-dir <Portal 2 Linux files> (finds the tools, then runs this file).
+#   make -f Makefile.switch2              minimal test NRO + host guard check
+#   make -f Makefile.switch2 guard-check  path confinement vectors on the Mac
+# GCC, not clang: the runtime's _Thread_local needs -mtp=soft (libnx TLS).
+# Every newlib path call and socket creation goes through switch2/sdmc_guard.c
+# (--wrap below): nothing can be opened outside sdmc:/switch/portal2.
+DEVKITPRO ?= /opt/devkitpro
+export DEVKITPRO
+APP_TITLE   := Portal 2
+APP_AUTHOR  := pirobut3000 / abcd0357
+APP_VERSION := 0.1.0
+# hbmenu / kaiHEN icon: original artwork (switch2/make_icon.py), no Valve asset.
+APP_ICON    := switch2/icon.jpg
+include $(DEVKITPRO)/libounce/switch2_rules
+
+OUT     := build/switch2
+HOST_CC ?= clang
+ARCH    := $(SWITCH2_CPU) -mtp=soft -fPIE
+# CPPFLAGS (switch2_rules) puts the Switch 2 portlibs (OunceVK GL/EGL) first.
+SW2_CFLAGS := -O2 -g -Wall -Wextra -Werror -ffunction-sections -fdata-sections $(ARCH) \
+	-I$(LIBNX)/include -I$(PORTLIBS)/include -I$(PORTLIBS)/include/SDL2 -D_REENTRANT -Iswitch2 -Iswitch2/compat
+
+GUARD_WRAPS := _open_r _stat_r _unlink_r _rename_r _link_r _rmdir_r lstat mkdir opendir rmdir chdir \
+	chmod truncate utime utimes statvfs symlink readlink realpath getcwd mkdtemp socket connect socketpair
+# libounce's specs (switch.ld for Switch 2), not libnx's as in the devkit examples.
+SW2_LDFLAGS = -specs=$(LIBNX)/switch.specs -g $(ARCH) -Wl,--gc-sections -Wl,-Map,$(@:.elf=.map) \
+	$(foreach f,$(GUARD_WRAPS),-Wl,--wrap=$(f))
+# Not sdl2.pc's Libs: they point at Switch 1 libnx and switch-mesa.
+# libEGL.a is INPUT(-louncevk-gl -lstdc++ -lm): EGL, desktop GL and GLES.
+SW2_LIBS := $(OVERLAY_LIBPATHS) -L$(PORTLIBS)/lib -L$(LIBNX)/lib -lSDL2 -lEGL -lnx -lm
+
+TEST_OBJECTS := $(OUT)/obj/test_main.o $(OUT)/obj/sdmc_guard.o $(OUT)/obj/hostmem.o
+
+# ---- Portal 2 runtime (runtime/, Darwin paths adapted through switch2/compat) ----
+# profile.c is left out: a SIGPROF sampler, and Horizon delivers no signals.
+# From runtime/ios: case-insensitive paths, minimal fontconfig, the Steam stub.
+RT_SOURCES := $(filter-out runtime/profile.c,$(wildcard runtime/*.c)) \
+	runtime/ios/case_path.c runtime/ios/fontconfig_min.c \
+	runtime/ios/steam_stub.c runtime/ios/steam_stub_generated.c switch2/compat.c switch2/iconv_min.c \
+	switch2/main_switch.c switch2/launcher.c switch2/launcher_ui.c switch2/switch_extras.c switch2/coop.c src/main.c
+RT_OBJECTS := $(RT_SOURCES:%.c=$(OUT)/rt/%.o)
+# GCC-only noise: four-char codes (multichar), snprintf truncation guesses.
+# switch2/compat first: it shadows libounce's <sys/sysctl.h>. runtime/ios last,
+# only for <fontconfig/fontconfig.h>.
+RT_CFLAGS := -O2 -g -Wall -Wextra -Werror -Wno-attributes -Wno-multichar -Wno-format-truncation -ffunction-sections -fdata-sections $(ARCH) \
+	-I$(LIBNX)/include -I$(PORTLIBS)/include -I$(PORTLIBS)/include/freetype2 -D_REENTRANT -D_GNU_SOURCE \
+	-Iruntime -Iswitch2 -idirafter runtime/ios -include switch2/compat/darwin_compat.h
+
+# dlsym table of the Steam stub linked in (P2_STEAM_API_DYLIB=switch2:static).
+STEAM_STUBS := runtime/ios/steam_stub.c runtime/ios/steam_stub_generated.c
+$(OUT)/gen/static_symbols.c: $(STEAM_STUBS) switch2/gen_static_symbols.sh
+	@mkdir -p $(@D)
+	sh switch2/gen_static_symbols.sh $@ $(STEAM_STUBS)
+RT_OBJECTS += $(OUT)/rt/gen/static_symbols.o
+# GL functions of the bridge that OunceVK exports statically (switch2/gl_switch.h).
+GL_STATIC_LIBS := $(PORTLIBS_SWITCH2)/lib/libouncevk-gl.a
+$(OUT)/gen/gl_symbols.c: runtime/gl_generated.c switch2/gen_gl_symbols.sh $(GL_STATIC_LIBS)
+	@mkdir -p $(@D)
+	sh switch2/gen_gl_symbols.sh $@ runtime/gl_generated.c $(GL_STATIC_LIBS)
+RT_OBJECTS += $(OUT)/rt/gen/gl_symbols.o
+$(OUT)/rt/gen/%.o: $(OUT)/gen/%.c
+	@mkdir -p $(@D)
+	$(CC) -MMD -MP $(CPPFLAGS) $(RT_CFLAGS) -c $< -o $@
+
+$(OUT)/rt/%.o: %.c
+	@mkdir -p $(@D)
+	$(CC) -MMD -MP -Iswitch2/compat $(CPPFLAGS) $(RT_CFLAGS) -c $< -o $@
+-include $(RT_OBJECTS:.o=.d)
+
+# The runtime's main runs under switch2/main_switch.c, as under ios/main_ios.c.
+$(OUT)/rt/src/main.o: RT_CFLAGS += -Dmain=p2_main -DRT_GAME_PROGRAM='"portal2_linux"'
+
+# Switch 1 portlibs (ARMv8.0, run as is): freetype and harfbuzz need each other.
+RT_LIBS := $(OVERLAY_LIBPATHS) -L$(PORTLIBS)/lib -L$(LIBNX)/lib \
+	-Wl,--start-group -lfreetype -lharfbuzz -Wl,--end-group -lpng16 -lbz2 -lz -lopenal \
+	-lSDL2 -lEGL -lnx -lm
+
+runtime: $(RT_OBJECTS)
+
+# ---- Full game: C from tools/build_game.generate (make -f Makefile.switch2 gen) ----
+# Same tree as the macOS and iOS builds (build/game/prep, build/game/gen).
+GAME_GEN := build/game/gen
+GAME_SOURCES := $(wildcard $(GAME_GEN)/src/*.c) $(wildcard $(GAME_GEN)/pe/*.c)
+# GAME_PGO=<profdata> (switch2/pgo_mac.py, then llvm-profdata merge): profile-guided build of the
+# translated code; its objects go to game-pgo/ (game/ keeps the plain build).
+GAME_PGO ?=
+GAME_OBJ := $(OUT)/game$(if $(GAME_PGO),-pgo)
+GAME_OBJECTS := $(GAME_SOURCES:$(GAME_GEN)/%.c=$(GAME_OBJ)/%.o)
+# build_game --release (-O2 + RT_FAST_MEMORY: no per-access software check, ~1.7x fps on Mac; also
+# compiles faster than -O1 checked under GCC, ~4.7 GB peak per big shard -> -j3); line tables only (-g1).
+# Clang (Homebrew LLVM), not GCC, for the translated code only (it has no TLS; the runtime keeps GCC):
+# with LLVM's capture-tracking budget raised (tools/build_game.py GENERATED_TUNING, as on macOS/iOS),
+# `CPU *restrict c` keeps the guest registers in host registers between guest memory accesses. GCC
+# ignores noescape/restrict there and reloads c->esp & co. after every guest store: on
+# libtogl_so.001.c, 16% fewer instructions and 3.6x faster to compile (8 s instead of 30 s).
+# -fdirect-access-external-data: static PIE, every symbol is in the NRO -> adrp+ldr, no GOT load.
+GAME_CC ?= /opt/homebrew/opt/llvm/bin/clang
+GAME_CFLAGS := --target=aarch64-none-elf $(SWITCH2_CPU) -fPIE -isystem $(DEVKITPRO)/devkitA64/aarch64-none-elf/include \
+	-O2 -DRT_FAST_MEMORY -g1 -fdirect-access-external-data -mllvm -capture-tracking-max-uses-to-explore=100000 \
+	-Wall -Wextra -Werror -ffunction-sections -fdata-sections -Iruntime
+
+# Profile from the Mac (same C, same clang): branch weights, inlining, cold blocks at the end of each
+# function. No section prefixes and no -fsplit-machine-functions: libounce's switch.ld puts
+# .text.unlikely.* (most of the game, cold) right after crt0 and .text.split.* stays at the module's
+# place, so B/BL (+-128 MiB, no veneers in this link) overflowed; the layout stays hot.order's.
+ifneq ($(GAME_PGO),)
+GAME_CFLAGS += -fprofile-instr-use=$(abspath $(GAME_PGO)) -mllvm -profile-guided-section-prefix=false \
+	-Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date -Wno-profile-instr-missing
+endif
+
+PYTHON ?= python3
+gen:
+	$(PYTHON) tools/gameprep.py --game portal2
+	$(PYTHON) switch2/generate.py
+
+# rt.h : le code traduit inclut ses fonctions en ligne (cache d'appel, rt_poll).
+$(GAME_OBJ)/%.o: $(GAME_GEN)/%.c runtime/rt.h
+	@mkdir -p $(@D)
+	$(GAME_CC) $(GAME_CFLAGS) -c $< -o $@
+
+GAME_LINK := $(RT_OBJECTS) $(OUT)/obj/sdmc_guard.o $(OUT)/obj/hostmem.o $(GAME_OBJECTS)
+# Hot translated functions first in .text (tools/guest_profile.py --order, from a console P2_GUEST_PROFILE).
+HOT_ORDER := $(wildcard switch2/hot.order)
+comma := ,
+# switch2/compat.c: 8 MiB minimum thread stacks (Mesa's threads); runtime/rt.c: svcBreak report.
+# fn_1634db90 fn_1637e630: Co-op menu buttons -> local split screen coop (switch2/coop.c).
+RT_WRAPS := pthread_create svcBreak fn_1634db90 fn_1637e630
+$(OUT)/portal2.elf: $(GAME_LINK) $(HOT_ORDER)
+	$(CXX) $(SW2_LDFLAGS) $(foreach f,$(RT_WRAPS),-Wl,--wrap=$(f)) $(if $(HOT_ORDER),-Wl$(comma)--section-ordering-file$(comma)$(HOT_ORDER)) $(GAME_LINK) $(RT_LIBS) -o $@
+
+$(OUT)/portal2.nro: NROFLAGS = --icon=$(APP_ICON) --nacp=$(OUT)/portal2.nacp
+$(OUT)/portal2.nro: $(OUT)/portal2.elf $(OUT)/portal2.nacp
+
+portal2: $(OUT)/portal2.nro
+game-objects: $(GAME_OBJECTS)
+
+# portal2_donk.nro: same game, for any host title, with or without system resource (Bananza has none,
+# so no svcMapPhysicalMemory): the guest window is the top 4 GiB of the loader's heap (switch2/hostmem.c).
+$(OUT)/obj/hostmem_donk.o: switch2/hostmem.c
+	@mkdir -p $(@D)
+	$(CC) -MMD -MP $(CPPFLAGS) $(SW2_CFLAGS) -DHOSTMEM_HEAP_WINDOW -c $< -o $@
+-include $(OUT)/obj/hostmem_donk.d
+DONK_LINK := $(filter-out $(OUT)/obj/hostmem.o,$(GAME_LINK)) $(OUT)/obj/hostmem_donk.o
+$(OUT)/portal2_donk.elf: $(DONK_LINK) $(HOT_ORDER)
+	$(CXX) $(SW2_LDFLAGS) $(foreach f,$(RT_WRAPS),-Wl,--wrap=$(f)) $(if $(HOT_ORDER),-Wl$(comma)--section-ordering-file$(comma)$(HOT_ORDER)) $(DONK_LINK) $(RT_LIBS) -o $@
+$(OUT)/portal2_donk.nro: NROFLAGS = --icon=$(APP_ICON) --nacp=$(OUT)/portal2_donk.nacp
+$(OUT)/portal2_donk.nro: $(OUT)/portal2_donk.elf $(OUT)/portal2_donk.nacp
+$(OUT)/portal2_donk.nacp: APP_TITLE := Portal 2 (Donkey Kong Bananza)
+portal2_donk: $(OUT)/portal2_donk.nro
+
+.PHONY: test runtime guard-check clean-switch2 gen portal2 portal2_donk game-objects
+.DEFAULT_GOAL := test
+test: $(OUT)/portal2-test.nro guard-check
+
+$(OUT)/obj/%.o: switch2/%.c
+	@mkdir -p $(@D)
+	$(CC) -MMD -MP $(CPPFLAGS) $(SW2_CFLAGS) -c $< -o $@
+-include $(TEST_OBJECTS:.o=.d)
+
+$(OUT)/portal2-test.elf: $(TEST_OBJECTS)
+	$(CXX) $(SW2_LDFLAGS) $^ $(SW2_LIBS) -o $@
+
+$(OUT)/portal2-test.nro: NROFLAGS = --icon=$(APP_ICON) --nacp=$(OUT)/portal2-test.nacp
+$(OUT)/portal2-test.nro: $(OUT)/portal2-test.elf $(OUT)/portal2-test.nacp
+
+# ---- Rendu Vulkan : NRO de test de DXVK (deps/switch2/build_dxvk.sh) ----
+# vkGetInstanceProcAddr vient de libouncevk-gl.a (via -lEGL), comme pour le jeu :
+# un seul pilote NVK dans le NRO.
+DXVK_DIR := ../deps/dxvk
+DXVK_LIB := ../deps/switch2/lib/libdxvk_d3d9_switch2.a
+DXVK_CXXFLAGS := $(CPPFLAGS) -O2 -g -Wall $(ARCH) -std=gnu++17 -D_GNU_SOURCE -I$(LIBNX)/include -I$(PORTLIBS)/include -I$(PORTLIBS)/include/SDL2 \
+	-D_REENTRANT -D__SWITCH__ -Iswitch2 -I$(DXVK_DIR)/src -I$(DXVK_DIR)/include/native/windows -I$(DXVK_DIR)/include/native/directx
+$(OUT)/obj/dxvk_test.o: switch2/dxvk_test.cpp
+	@mkdir -p $(@D)
+	$(CXX) -MMD -MP $(DXVK_CXXFLAGS) -c $< -o $@
+$(OUT)/dxvk-test.elf: $(OUT)/obj/dxvk_test.o $(OUT)/obj/sdmc_guard.o $(OUT)/obj/hostmem.o $(DXVK_LIB)
+	$(CXX) $(SW2_LDFLAGS) -Wl,--wrap=pthread_create $^ $(SW2_LIBS) -o $@
+$(OUT)/dxvk-test.nro: NROFLAGS = --icon=$(APP_ICON) --nacp=$(OUT)/dxvk-test.nacp
+$(OUT)/dxvk-test.nro: $(OUT)/dxvk-test.elf $(OUT)/dxvk-test.nacp
+$(OUT)/dxvk-test.nacp: APP_TITLE := Portal 2 DXVK test
+dxvk-test: $(OUT)/dxvk-test.nro
+
+$(OUT)/guard-check: switch2/sdmc_guard.c switch2/sdmc_guard.h
+	@mkdir -p $(@D)
+	$(HOST_CC) -O1 -g -Wall -Wextra -Werror -DSDMC_GUARD_MAIN $< -o $@
+guard-check: $(OUT)/guard-check
+	./$<
+
+clean-switch2:
+	rm -rf $(OUT)

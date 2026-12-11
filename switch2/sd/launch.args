@@ -1,0 +1,4 @@
+# Arguments ajoutés au jeu, un par ligne (# = ligne ignorée).
+# Diagnostic (essai 26), désactivé : +developer 1 affiche les messages du moteur à l'écran et coûte des FPS.
+#+developer
+#1
