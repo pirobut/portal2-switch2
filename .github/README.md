@@ -14,7 +14,7 @@ The result is one `.nro` file that you start from the homebrew menu.
 > contains Valve's code translated from your copy: keep it for yourself, do not
 > share it.
 
-## Download only `installer.py`
+## $\color{red}{\textsf{Download only installer.py}}$
 
 > [!CAUTION]
 > **From the [latest release](https://github.com/pirobut/portal2-switch2/releases/latest),
