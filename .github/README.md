@@ -210,6 +210,9 @@ uses more battery.
 
 ## Credits
 
+Switch 2 port by [pirobut](https://github.com/pirobut) and
+[64BitDev](https://github.com/64BitDev).
+
 This port stands on two projects:
 
 - **[kanapitsas/source-recomp](https://github.com/kanapitsas/source-recomp)**,
