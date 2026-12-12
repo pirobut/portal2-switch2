@@ -227,6 +227,8 @@ Also: [ouncebrew](https://github.com/ouncebrew) (kaiHEN, libounce, OunceVK,
 [ounce-devkit](https://github.com/ouncebrew/ounce-devkit)) and
 [devkitPro](https://devkitpro.org).
 
+Thanks to [64BitDev](https://github.com/64BitDev).
+
 ## License
 
 GPLv3, like source-recomp. Portal 2 and its assets belong to Valve. This project
