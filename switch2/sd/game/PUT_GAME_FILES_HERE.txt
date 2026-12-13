@@ -1,0 +1,4 @@
+Copy your Portal 2 folder here (from Steam: right-click Portal 2 > Manage > Browse local files):
+  bin/  platform/  portal2/  update/  portal2_dlc1/  portal2_dlc2/
+and the language folders you want (portal2_french/, portal2_dlc1_french/, ...).
+Needed: game/portal2/gameinfo.txt, game/portal2/pak01_dir.vpk, game/portal2/pak01_000.vpk.

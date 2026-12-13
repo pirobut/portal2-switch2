@@ -23,7 +23,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OUTPUT = ROOT.parent / 'Portal2-Switch2-SD'
 API_MAIN = 'https://api.github.com/repos/pirobut/portal2-switch2/commits/main'
-KIT_URL = 'https://github.com/pirobut/portal2-switch2/releases/latest/download/portal2-switch2-sd-kit.zip'
+KIT_DIR = ROOT / 'switch2/sd'   # SD template: fonts, env.txt, launch.args, folder notes
 GAME_DIRS = ('bin', 'platform', 'update', 'portal2', 'portal2_dlc1', 'portal2_dlc2')
 NOT_LANGUAGES = {'dlc1', 'dlc2', 'linux', 'osx'}
 
@@ -104,22 +104,16 @@ def copy_plan(plan, log=print):
     return copied
 
 
-def install_kit(sd, data=None, log=print):
-    """Fonts and settings of the release's SD kit; existing files (your settings) are kept."""
-    if data is None:
-        with urllib.request.urlopen(KIT_URL) as response:
-            data = response.read()
+def install_kit(sd, kit=KIT_DIR, log=print):
+    """Fonts and settings of the SD template (switch2/sd); existing files (your settings) are kept."""
     added = 0
-    with zipfile.ZipFile(io.BytesIO(data)) as kit:
-        for name in kit.namelist():
-            if not name.startswith('switch/portal2/') or name.endswith('/') or '..' in name:
-                continue
-            to = Path(sd) / name
-            if to.exists():
-                continue
-            to.parent.mkdir(parents=True, exist_ok=True)
-            to.write_bytes(kit.read(name))
-            added += 1
+    for source in sorted(Path(kit).rglob('*')):
+        to = Path(sd) / 'switch/portal2' / source.relative_to(kit)
+        if source.is_dir() or to.exists():
+            continue
+        to.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, to)
+        added += 1
     log(f'SD kit: {added} files added (fonts, env.txt, launch.args)')
     return added
 

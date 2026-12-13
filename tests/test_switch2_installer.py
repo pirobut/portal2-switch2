@@ -62,19 +62,17 @@ class InstallerTest(unittest.TestCase):
             installer.copy_plan(installer.sd_plan(self.repo, self.game, self.sd), log=lambda _: None)
 
     def test_kit_keeps_existing_settings(self):
-        data = io.BytesIO()
-        with zipfile.ZipFile(data, 'w') as kit:
-            kit.writestr('README.txt', 'x')
-            kit.writestr('switch/portal2/env.txt', 'kit')
-            kit.writestr('switch/portal2/fonts/DejaVuSans.ttf', 'font')
-            kit.writestr('switch/portal2/../../evil.txt', 'no')
+        kit = self.sd.parent / 'kit'
+        touch(kit / 'env.txt', b'kit')
+        touch(kit / 'fonts/DejaVuSans.ttf', b'font')
         touch(self.sd / 'switch/portal2/env.txt', b'mine')
-        self.assertEqual(installer.install_kit(self.sd, data.getvalue(), log=lambda _: None), 1)
+        self.assertEqual(installer.install_kit(self.sd, kit, log=lambda _: None), 1)
         self.assertEqual((self.sd / 'switch/portal2/env.txt').read_bytes(), b'mine')
-        self.assertTrue((self.sd / 'switch/portal2/fonts/DejaVuSans.ttf').is_file())
-        self.assertFalse((self.sd / 'README.txt').exists())
-        self.assertFalse((self.sd.parent / 'evil.txt').exists())
+        self.assertEqual((self.sd / 'switch/portal2/fonts/DejaVuSans.ttf').read_bytes(), b'font')
 
+    def test_repository_kit_has_the_fonts(self):
+        names = {p.name for p in installer.KIT_DIR.rglob('*')}
+        self.assertTrue({'env.txt', 'launch.args', 'DejaVuSans.ttf', 'DejaVu-LICENSE.txt'} <= names)
 
 if __name__ == '__main__':
     unittest.main()

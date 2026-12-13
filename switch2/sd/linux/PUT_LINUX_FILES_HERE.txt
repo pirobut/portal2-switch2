@@ -1,0 +1,3 @@
+Copy here, from your Portal 2 folder after merging the Linux depot (Steam console: download_depot 620 661):
+  linux/bin/            <- bin/          (must contain bin/linux32/engine.so ...)
+  linux/portal2/bin/    <- portal2/bin/  (must contain portal2/bin/linux32/client.so ...)

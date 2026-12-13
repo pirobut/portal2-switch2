@@ -18,9 +18,8 @@ The result is one `.nro` file that you start from the homebrew menu.
 
 > [!CAUTION]
 > **From the [latest release](https://github.com/pirobut/portal2-switch2/releases/latest),
-> download only `installer.py`. Do not download `build.py` or
-> `portal2-switch2-sd-kit.zip`: the installer fetches everything it needs by
-> itself.** Run it with `python3 installer.py` and follow
+> download only `installer.py`. Do not download `build.py` or the source
+> code archives: the installer fetches everything it needs by itself.** Run it with `python3 installer.py` and follow
 > [How to use](#how-to-use).
 
 ## Features
@@ -59,7 +58,7 @@ The result is one `.nro` file that you start from the homebrew menu.
 installed and the Linux files of step 1 are in your Portal 2 folder, download
 **only** `installer.py` from the
 [latest release](https://github.com/pirobut/portal2-switch2/releases/latest)
-(not `build.py`, not the SD kit: the installer gets them itself) and run `python3 installer.py` (or `python3 switch2/installer.py` in a clone).
+(not `build.py` or the source archives: the installer gets them itself) and run `python3 installer.py` (or `python3 switch2/installer.py` in a clone).
 Pick your Portal 2 folder and an output folder (`Portal2-Switch2-SD` next to
 the sources by default, or the SD card itself), then **Install everything**: it
 checks the tools, builds `portal2.nro` and puts step 4's files in
@@ -161,10 +160,10 @@ sdmc:/switch/portal2/
 │   ├── bin/          bin/ of your Portal 2 folder (with bin/linux32/ from depot 661)
 │   └── portal2/bin/  portal2/bin/ of your Portal 2 folder (with linux32/)
 ├── prep/             build/game/prep (made by the build in step 3)
-├── fonts/            DejaVuSans.ttf, DejaVuSans-Bold.ttf (needed by the menu),
-│                     plus any other TTF (DejaVu, Liberation...) for the game
+├── fonts/            switch2/sd/fonts (DejaVu, needed by the menu), plus any
+│                     other TTF (DejaVu, Liberation...) for the game
 ├── env.txt           optional: switch2/sd/env.txt (settings and diagnostics)
-└── launch.args       optional: extra game arguments, one per line
+└── launch.args       optional: switch2/sd/launch.args (extra game arguments)
 ```
 
 The DejaVu fonts are free: [dejavu-fonts](https://dejavu-fonts.github.io/).

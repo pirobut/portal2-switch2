@@ -1,4 +1,4 @@
-# Arguments ajoutés au jeu, un par ligne (# = ligne ignorée).
-# Diagnostic (essai 26), désactivé : +developer 1 affiche les messages du moteur à l'écran et coûte des FPS.
+# Extra Portal 2 command-line arguments, one per line (# = ignored line).
+# Example: show engine messages on screen (costs frames per second):
 #+developer
 #1
