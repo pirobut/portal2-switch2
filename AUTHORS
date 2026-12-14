@@ -1,4 +1,8 @@
 Switch 2 port
 
 pirobut <https://github.com/pirobut>
-64BitDev <https://github.com/64BitDev>
+
+Contributors
+
+64BitDev <https://github.com/64BitDev>: Windows support for the SD card
+installer (switch2/installer.py), first tester

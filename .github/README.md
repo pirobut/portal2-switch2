@@ -209,8 +209,10 @@ uses more battery.
 
 ## Credits
 
-Switch 2 port by [pirobut](https://github.com/pirobut) and
-[64BitDev](https://github.com/64BitDev).
+Switch 2 port by [pirobut](https://github.com/pirobut).
+
+[64BitDev](https://github.com/64BitDev) made the SD card installer
+(`switch2/installer.py`) work on Windows and was the project's first tester.
 
 This port stands on two projects:
 
@@ -225,8 +227,6 @@ This port stands on two projects:
 Also: [ouncebrew](https://github.com/ouncebrew) (kaiHEN, libounce, OunceVK,
 [ounce-devkit](https://github.com/ouncebrew/ounce-devkit)) and
 [devkitPro](https://devkitpro.org).
-
-Thanks to [64BitDev](https://github.com/64BitDev).
 
 ## License
 
